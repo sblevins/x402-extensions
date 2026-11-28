@@ -6,7 +6,6 @@
  */
 
 import { formatSIWEMessage } from "./evm";
-import { formatSIWSMessage } from "./solana";
 import type { CompleteSIWxInfo } from "./client";
 
 /**
@@ -15,7 +14,6 @@ import type { CompleteSIWxInfo } from "./client";
  * Routes to the appropriate chain-specific message formatter based on the
  * chainId namespace prefix:
  * - `eip155:*` → SIWE (EIP-4361) format via siwe library
- * - `solana:*` → SIWS format
  *
  * @param serverInfo - Server extension info with chain selected (includes chainId)
  * @param address - Client wallet address
@@ -35,12 +33,7 @@ export function createSIWxMessage(serverInfo: CompleteSIWxInfo, address: string)
     return formatSIWEMessage(serverInfo, address);
   }
 
-  if (serverInfo.chainId.startsWith("solana:")) {
-    return formatSIWSMessage(serverInfo, address);
-  }
-
   throw new Error(
-    `Unsupported chain namespace: ${serverInfo.chainId}. ` +
-      `Supported: eip155:* (EVM), solana:* (Solana)`,
+    `Unsupported chain namespace: ${serverInfo.chainId}. ` + `Supported: eip155:* (EVM)`,
   );
 }

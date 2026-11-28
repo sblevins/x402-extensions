@@ -2,12 +2,12 @@
  * Complete client flow for SIWX extension
  *
  * Combines message construction, signing, and payload creation.
- * Supports both EVM and Solana wallets.
+ * Supports EVM wallets.
  */
 
 import type { SIWxExtensionInfo, SIWxPayload, SignatureType, SignatureScheme } from "./types";
-import type { SIWxSigner, EVMSigner, SolanaSigner } from "./sign";
-import { getEVMAddress, getSolanaAddress, signEVMMessage, signSolanaMessage } from "./sign";
+import type { SIWxSigner } from "./sign";
+import { getEVMAddress, signEVMMessage } from "./sign";
 import { createSIWxMessage } from "./message";
 
 /**
@@ -59,12 +59,8 @@ export function assertSIWxChallengeBoundToOrigin(
 /**
  * Create a complete SIWX payload from server extension info with selected chain.
  *
- * Routes to EVM or Solana signing based on the chainId prefix:
- * - `eip155:*` → EVM signing
- * - `solana:*` → Solana signing
- *
  * @param serverExtension - Server extension info with chain selected (includes chainId, type)
- * @param signer - Wallet that can sign messages (EVMSigner or SolanaSigner)
+ * @param signer - Wallet that can sign messages (EVMSigner)
  * @param requestUrl - Final URL of the 402 response (after redirects)
  * @returns Complete SIWX payload with signature
  *
@@ -82,18 +78,11 @@ export async function createSIWxPayload(
 ): Promise<SIWxPayload> {
   assertSIWxChallengeBoundToOrigin(serverExtension, requestUrl);
 
-  const isSolana = serverExtension.chainId.startsWith("solana:");
-
-  // Get address and sign based on chain type
-  const address = isSolana
-    ? getSolanaAddress(signer as SolanaSigner)
-    : getEVMAddress(signer as EVMSigner);
+  const address = getEVMAddress(signer);
 
   const message = createSIWxMessage(serverExtension, address);
 
-  const signature = isSolana
-    ? await signSolanaMessage(message, signer as SolanaSigner)
-    : await signEVMMessage(message, signer as EVMSigner);
+  const signature = await signEVMMessage(message, signer);
 
   return {
     domain: serverExtension.domain,

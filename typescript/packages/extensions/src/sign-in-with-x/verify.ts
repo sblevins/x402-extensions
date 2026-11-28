@@ -3,11 +3,9 @@
  *
  * Routes to chain-specific verification based on chainId namespace:
  * - EVM (eip155:*): EOA by default, smart wallet (EIP-1271/EIP-6492) with verifier
- * - Solana (solana:*): Ed25519 signature verification via tweetnacl
  */
 
 import { extractEVMChainId, formatSIWEMessage, verifyEVMSignature } from "./evm";
-import { formatSIWSMessage, verifySolanaSignature, decodeBase58 } from "./solana";
 import type {
   SIWxPayload,
   SIWxVerifyResult,
@@ -22,7 +20,6 @@ import type {
  * Routes to the appropriate chain-specific verification based on the
  * chainId namespace prefix:
  * - `eip155:*` → EVM verification (EOA by default, smart wallet with verifier)
- * - `solana:*` → Ed25519 signature verification
  *
  * @param payload - The SIWX payload containing signature
  * @param options - Optional verification options
@@ -58,13 +55,9 @@ export async function verifySIWxSignature(
     return await verifyEVMPayload(payload, options?.evmVerifier);
   }
 
-  if (payload.chainId.startsWith("solana:")) {
-    return verifySolanaPayload(payload);
-  }
-
   return verifyFailure(
     "invalid_siwx_unsupported_chain",
-    `Unsupported chain namespace: ${payload.chainId}. Supported: eip155:* (EVM), solana:* (Solana)`,
+    `Unsupported chain namespace: ${payload.chainId}. Supported: eip155:* (EVM)`,
   );
 }
 
@@ -134,70 +127,4 @@ async function verifyEVMPayload(
       error instanceof Error ? error.message : "Signature verification failed",
     );
   }
-}
-
-/**
- * Verify Solana Ed25519 signature.
- *
- * Reconstructs the SIWS message and verifies using tweetnacl.
- *
- * @param payload - The SIWX payload containing signature and message data
- * @returns Verification result with recovered address if valid
- */
-function verifySolanaPayload(payload: SIWxPayload): SIWxVerifyResult {
-  const message = formatSIWSMessage(
-    {
-      domain: payload.domain,
-      uri: payload.uri,
-      statement: payload.statement,
-      version: payload.version,
-      chainId: payload.chainId,
-      type: payload.type,
-      nonce: payload.nonce,
-      issuedAt: payload.issuedAt,
-      expirationTime: payload.expirationTime,
-      notBefore: payload.notBefore,
-      requestId: payload.requestId,
-      resources: payload.resources,
-    },
-    payload.address,
-  );
-
-  let signature: Uint8Array;
-  let publicKey: Uint8Array;
-
-  try {
-    signature = decodeBase58(payload.signature);
-    publicKey = decodeBase58(payload.address);
-  } catch (error) {
-    return verifyFailure(
-      "invalid_siwx_malformed_signature",
-      `Invalid Base58 encoding: ${error instanceof Error ? error.message : "decode failed"}`,
-    );
-  }
-
-  if (signature.length !== 64) {
-    return verifyFailure(
-      "invalid_siwx_malformed_signature",
-      `Invalid signature length: expected 64 bytes, got ${signature.length}`,
-    );
-  }
-
-  if (publicKey.length !== 32) {
-    return verifyFailure(
-      "invalid_siwx_malformed_signature",
-      `Invalid public key length: expected 32 bytes, got ${publicKey.length}`,
-    );
-  }
-
-  const valid = verifySolanaSignature(message, signature, publicKey);
-
-  if (!valid) {
-    return verifyFailure("invalid_siwx_signature", "Solana signature verification failed");
-  }
-
-  return {
-    isValid: true,
-    payer: payload.address,
-  };
 }
